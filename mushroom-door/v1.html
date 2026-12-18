@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Mushroom Door</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Comic Sans MS", "Chalkboard SE", "Baloo", system-ui, sans-serif, "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji";
+    background: linear-gradient(#7fd3ff 0%, #bfe9ff 55%, #8fe08a 55%, #5fc46a 100%);
+    color: #3a2a5a; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  }
+  button { font-family: inherit; cursor: pointer; border: none; }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* ---------- top bar ---------- */
+  #top { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+         padding: 8px 12px; gap: 8px; }
+  #title { font-size: clamp(22px, 4.2vw, 40px); font-weight: 900; color: #fff;
+           text-shadow: 0 3px 0 #7b3fd1, 0 5px 8px rgba(0,0,0,.2); margin: 0; white-space: nowrap; }
+  #right { display: flex; align-items: center; gap: 8px; }
+  #counter { background: #fff; border: 4px solid #ffb703; border-radius: 22px; padding: 4px 12px;
+             font-size: clamp(20px, 3.4vw, 32px); font-weight: 900; display: none; white-space: nowrap; }
+  #counter.show { display: block; }
+  #mute { width: 60px; height: 60px; border-radius: 50%; background: #fff; border: 4px solid #7b3fd1;
+          font-size: 30px; line-height: 1; box-shadow: 0 4px 0 #5a2aa3; }
+  #mute:active { transform: translateY(3px); box-shadow: 0 1px 0 #5a2aa3; }
+
+  /* ---------- screens ---------- */
+  .screen { flex: 1 1 auto; min-height: 0; display: none; flex-direction: column; align-items: center; }
+  .screen.on { display: flex; }
+
+  .msg { flex: 0 0 auto; background: #fff; border: 4px solid #ff8fab; border-radius: 26px;
+         padding: 6px 20px; font-size: clamp(22px, 3.6vw, 36px); font-weight: 900; text-align: center;
+         margin: 4px 10px; box-shadow: 0 4px 0 rgba(0,0,0,.12); max-width: 96%; }
+  .rule { flex: 0 0 auto; font-size: clamp(17px, 2.6vw, 26px); font-weight: 800; color: #fff;
+          background: #7b3fd1; border-radius: 18px; padding: 5px 16px; margin: 4px 10px; text-align: center;
+          visibility: hidden; }
+  .rule.show { visibility: visible; animation: pop .35s ease; }
+  @keyframes pop { 0% { transform: scale(.6); } 70% { transform: scale(1.1); } 100% { transform: scale(1); } }
+
+  /* ---------- start screen ---------- */
+  #doorWrap { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; align-items: flex-end;
+              justify-content: center; position: relative; perspective: 900px; }
+  #doorWrap svg { height: 100%; width: auto; max-width: 96%; display: block; overflow: hidden; }
+  #doorPanel { transform-origin: 0px 0px; transform-box: view-box; transition: transform 1.1s cubic-bezier(.3,.8,.3,1); }
+  #doorPanel.open { transform: perspective(600px) rotateY(-105deg); }
+  .spark { position: absolute; font-size: clamp(22px, 4vw, 40px); opacity: 0; pointer-events: none; }
+  .spark.go { animation: spark 1.4s ease-out forwards; }
+  @keyframes spark { 0% { opacity: 0; transform: translate(0,0) scale(.3); } 20% { opacity: 1; }
+                     100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.3) rotate(180deg); } }
+  #pickRow { flex: 0 0 auto; display: flex; align-items: center; gap: 14px; margin: 6px 0 2px; }
+  #pickLabel { font-size: clamp(20px, 3vw, 30px); font-weight: 900; color: #fff; text-shadow: 0 2px 0 #2f7d3a; }
+  .num { width: clamp(74px, 12vw, 110px); height: clamp(74px, 12vw, 110px); border-radius: 26px;
+         background: #ffd93d; border: 5px solid #fff; font-size: clamp(40px, 6vw, 64px); font-weight: 900;
+         color: #5a2aa3; box-shadow: 0 7px 0 #d9a800; transition: transform .1s; }
+  .num:active { transform: translateY(5px); box-shadow: 0 2px 0 #d9a800; }
+  .num.sel { background: #ff6fb5; color: #fff; border-color: #fff; box-shadow: 0 7px 0 #c23b85, 0 0 0 6px #fff7; transform: scale(1.08); }
+  .num.hint { animation: hint .6s ease 3; }
+  @keyframes hint { 50% { transform: scale(1.15) rotate(-4deg); } }
+  .big { min-height: 84px; padding: 10px 34px; border-radius: 30px; font-size: clamp(28px, 4.6vw, 46px);
+         font-weight: 900; color: #fff; border: 5px solid #fff; }
+  .big:active { transform: translateY(5px); }
+  .big:disabled { opacity: .55; }
+  #walk { background: #ff4f8b; box-shadow: 0 8px 0 #b82a60; margin: 8px 0 14px; }
+  #walk:active { box-shadow: 0 3px 0 #b82a60; }
+
+  /* ---------- play screen ---------- */
+  #stage { flex: 1 1 auto; min-height: 0; width: 100%; position: relative; overflow: hidden; }
+  #stage { background: linear-gradient(#6cc8ff, #8fd6ff); }
+  #stage svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+  @media (max-width: 480px) {
+    #top { padding: 6px 8px; }
+    #title { font-size: 21px; }
+    #counter { font-size: 20px; padding: 3px 8px; border-width: 3px; }
+    #mute { width: 54px; height: 54px; font-size: 26px; }
+    #title .temoji { display: none; }
+    #right { gap: 6px; }
+    #pickRow { gap: 10px; }
+    #pickLabel { font-size: 19px; }
+    .num { width: 72px; }
+  }
+  @media (max-width: 480px) and (max-aspect-ratio: 1/1) {
+    #pickRow { flex-wrap: wrap; justify-content: center; }
+    #pickLabel { flex-basis: 100%; text-align: center; }
+  }
+  @media (max-width: 480px) {
+    #right { flex: 0 0 auto; }
+  }
+  #controls { flex: 0 0 auto; display: flex; justify-content: center; gap: clamp(16px, 6vw, 80px);
+              padding: 8px 10px 14px; width: 100%; }
+  #jump { background: #ff5a5f; box-shadow: 0 8px 0 #b82e33; flex: 1 1 0; max-width: 380px; }
+  #jump:active { box-shadow: 0 3px 0 #b82e33; }
+  #bowl { background: #3a86ff; box-shadow: 0 8px 0 #1f55b8; flex: 1 1 0; max-width: 380px; }
+  #bowl:active { box-shadow: 0 3px 0 #1f55b8; }
+  #again { background: #2ec46f; box-shadow: 0 8px 0 #1c8a4b; margin: 8px 0 14px; }
+  #again:active { box-shadow: 0 3px 0 #1c8a4b; }
+  .hidden { display: none !important; }
+
+  /* SVG animations */
+  .hero { transform-box: fill-box; transform-origin: 50% 100%; }
+  .hero.jump { animation: heroJump 1s cubic-bezier(.3,.6,.4,1); }
+  @keyframes heroJump {
+    0% { transform: translateY(0) scale(1,1); }
+    12% { transform: translateY(0) scale(1.25,.72); }
+    45% { transform: translateY(-230px) scale(.9,1.15); }
+    70% { transform: translateY(-150px) scale(1,1); }
+    90% { transform: translateY(0) scale(1.28,.7); }
+    100% { transform: translateY(0) scale(1,1); }
+  }
+  .pad { transform-box: fill-box; transform-origin: 50% 100%; }
+  .pad.squish { animation: squish .9s ease; }
+  @keyframes squish { 0%,100% { transform: scale(1,1); } 14% { transform: scale(1.18,.7); } 40% { transform: scale(.9,1.15); } 65% { transform: scale(1.06,.94); } }
+  .zombie { transition: transform .05s linear; }
+  .waddle { animation: waddle .5s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+  @keyframes waddle { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+  .bonk { animation: bonk .5s ease; transform-box: fill-box; transform-origin: 50% 50%; }
+  @keyframes bonk { 30% { transform: scale(1.3,.7) rotate(12deg); } 60% { transform: scale(.85,1.2) rotate(-8deg); } }
+  .poof { animation: poof .6s ease-out forwards; transform-box: fill-box; transform-origin: 50% 50%; }
+  @keyframes poof { 0% { transform: scale(.2); opacity: 1; } 60% { transform: scale(1.4); opacity: 1; } 100% { transform: scale(1.8); opacity: 0; } }
+  .ball { transform-box: fill-box; transform-origin: 50% 50%; }
+  .ball.roll { animation: roll .9s cubic-bezier(.2,.6,.6,1) forwards; }
+  @keyframes roll { 0% { transform: translate(0,0) rotate(0); } 100% { transform: translate(var(--rollx, 420px), 0) rotate(900deg); } }
+  .duckOff { animation: duckOff 1.6s ease-in forwards; }
+  @keyframes duckOff { 0% { transform: translateX(0); } 100% { transform: translateX(760px); } }
+  .dance { animation: wobble .6s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 100%; }
+  @keyframes wobble { 0% { transform: rotate(-12deg) translateY(0); } 50% { transform: translateY(-22px); } 100% { transform: rotate(12deg) translateY(0); } }
+  .dance2 { animation-delay: -.3s; }
+  .dance3 { animation-delay: -.15s; }
+  .dance4 { animation-delay: -.45s; }
+  .wave { animation: wave .5s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 10% 90%; }
+  @keyframes wave { from { transform: rotate(-25deg); } to { transform: rotate(35deg); } }
+  .hatch { transform-box: fill-box; transform-origin: 0% 100%; }
+  .confetti { animation: fall linear infinite; }
+  @keyframes fall { from { transform: translateY(-40px) rotate(0); } to { transform: translateY(760px) rotate(540deg); } }
+  .floaty { animation: floaty 2.4s ease-in-out infinite alternate; }
+  @keyframes floaty { to { transform: translateY(-12px); } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <h1 id="title"><span class="temoji">🍄</span> Mushroom Door <span class="temoji">🚪</span></h1>
+    <div id="right">
+      <div id="counter" aria-live="polite">🦆 <span id="count">0</span> / <span id="goal">3</span></div>
+      <button id="mute" aria-label="sound on or off">🔊</button>
+    </div>
+  </div>
+
+  <!-- ============ START ============ -->
+  <section id="start" class="screen on">
+    <div class="msg" id="startMsg">A big magic door! 🚪</div>
+    <div id="doorWrap">
+      <svg viewBox="0 0 400 440" aria-label="giant magic door">
+        <defs>
+          <linearGradient id="doorGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#b56cff"/><stop offset="1" stop-color="#6a2fd1"/>
+          </linearGradient>
+          <linearGradient id="inGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#fff6b0"/><stop offset="1" stop-color="#ffb3e6"/>
+          </linearGradient>
+          <radialGradient id="glow"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+        </defs>
+        <ellipse cx="200" cy="220" rx="200" ry="210" fill="url(#glow)"/>
+        <ellipse cx="200" cy="425" rx="170" ry="16" fill="#3f9a4c"/>
+        <!-- frame -->
+        <path d="M60 430 V190 A140 140 0 0 1 340 190 V430 Z" fill="#ffd93d" stroke="#e0a800" stroke-width="6"/>
+        <path d="M82 430 V192 A118 118 0 0 1 318 192 V430 Z" fill="url(#inGrad)"/>
+        <text x="200" y="300" font-size="90" text-anchor="middle">🍄</text>
+        <!-- door panel -->
+        <g id="doorPanel">
+          <path d="M82 430 V192 A118 118 0 0 1 318 192 V430 Z" fill="url(#doorGrad)" stroke="#4b1f9e" stroke-width="5"/>
+          <path d="M110 410 V200 A90 90 0 0 1 290 200 V410 Z" fill="none" stroke="#d9b8ff" stroke-width="5"/>
+          <circle cx="200" cy="160" r="26" fill="#ffd93d" stroke="#e0a800" stroke-width="4"/>
+          <text x="200" y="173" font-size="32" text-anchor="middle">⭐</text>
+          <circle cx="285" cy="320" r="14" fill="#ffd93d" stroke="#e0a800" stroke-width="3"/>
+        </g>
+        <text x="48" y="120" font-size="40" class="floaty">✨</text>
+        <text x="330" y="140" font-size="40" class="floaty">✨</text>
+        <text x="20" y="330" font-size="34" class="floaty">🌈</text>
+      </svg>
+    </div>
+    <div id="pickRow">
+      <span id="pickLabel">How many? 🦆</span>
+      <button class="num" data-n="2" aria-label="2">2</button>
+      <button class="num" data-n="3" aria-label="3">3</button>
+      <button class="num" data-n="4" aria-label="4">4</button>
+    </div>
+    <div class="rule" id="ruleLabel">You just wrote a rule! That's what coders do.</div>
+    <button class="big" id="walk">🚪 WALK THROUGH</button>
+  </section>
+
+  <!-- ============ PLAY ============ -->
+  <section id="play" class="screen">
+    <div class="msg" id="playMsg">Pop! A mushroom! 🍄</div>
+    <div id="stage">
+      <svg id="scene" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMax meet" aria-label="meadow">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6cc8ff"/><stop offset="1" stop-color="#c9f0ff"/></linearGradient>
+        </defs>
+        <rect x="-2000" y="-3000" width="5000" height="3560" fill="url(#sky)"/>
+        <circle cx="880" cy="80" r="46" fill="#ffe066"/>
+        <g class="floaty"><ellipse cx="180" cy="90" rx="70" ry="28" fill="#fff"/><ellipse cx="230" cy="80" rx="50" ry="30" fill="#fff"/></g>
+        <g class="floaty"><ellipse cx="560" cy="70" rx="60" ry="24" fill="#fff"/></g>
+        <path d="M0 330 Q250 250 500 320 T1000 300 V560 H0 Z" fill="#8fe08a"/>
+        <rect x="-2000" y="380" width="5000" height="3000" fill="#6fd06a"/>
+        <!-- bowling lane -->
+        <path d="M300 560 L470 400 H720 L1000 560 Z" fill="#f6d7a7" stroke="#e2b878" stroke-width="4"/>
+        <path d="M0 560 H1000" stroke="#4fae52" stroke-width="2"/>
+        <text x="60" y="370" font-size="46">🌼</text>
+        <text x="900" y="370" font-size="46">🌷</text>
+        <text x="820" y="470" font-size="40">🌻</text>
+
+        <!-- squishy mushroom pad -->
+        <g id="pad" class="pad">
+          <rect x="200" y="420" width="90" height="110" rx="30" fill="#fff3d6" stroke="#d9b98a" stroke-width="4"/>
+          <path d="M120 430 Q245 300 370 430 Q245 470 120 430 Z" fill="#ff6b6b" stroke="#c93c3c" stroke-width="5"/>
+          <circle cx="190" cy="395" r="16" fill="#fff"/>
+          <circle cx="250" cy="370" r="20" fill="#fff"/>
+          <circle cx="305" cy="400" r="14" fill="#fff"/>
+        </g>
+
+        <!-- mushroom hero -->
+        <g id="heroPos" transform="translate(190,300)"><g id="hero" class="hero">
+          <ellipse cx="55" cy="132" rx="46" ry="10" fill="rgba(0,0,0,.12)"/>
+          <rect x="22" y="70" width="66" height="62" rx="26" fill="#fff6e0" stroke="#d9b98a" stroke-width="4"/>
+          <path d="M0 78 Q55 -20 110 78 Q55 98 0 78 Z" fill="#ff4d4d" stroke="#c22f2f" stroke-width="5"/>
+          <circle cx="32" cy="52" r="11" fill="#fff"/>
+          <circle cx="62" cy="30" r="13" fill="#fff"/>
+          <circle cx="86" cy="56" r="9" fill="#fff"/>
+          <circle cx="42" cy="98" r="7" fill="#222"/>
+          <circle cx="68" cy="98" r="7" fill="#222"/>
+          <circle cx="44" cy="96" r="2.5" fill="#fff"/>
+          <circle cx="70" cy="96" r="2.5" fill="#fff"/>
+          <path d="M44 112 Q55 122 66 112" fill="none" stroke="#222" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="32" cy="110" r="6" fill="#ffb3c1" opacity=".8"/>
+          <circle cx="78" cy="110" r="6" fill="#ffb3c1" opacity=".8"/>
+          <ellipse cx="38" cy="134" rx="14" ry="7" fill="#ff9f43"/>
+          <ellipse cx="72" cy="134" rx="14" ry="7" fill="#ff9f43"/>
+        </g></g>
+
+        <!-- buddy (zombie -> duck) -->
+        <g id="buddyPos" transform="translate(1100,0)"><g id="buddy"></g></g>
+        <g id="poof"></g>
+
+        <!-- bowling ball -->
+        <g transform="translate(300,470)"><g id="ball" class="ball" opacity="0">
+          <circle cx="0" cy="0" r="34" fill="#ff3fa4" stroke="#b81d72" stroke-width="4"/>
+          <circle cx="-8" cy="-14" r="5" fill="#5a0d38"/>
+          <circle cx="4" cy="-18" r="5" fill="#5a0d38"/>
+          <circle cx="-2" cy="-5" r="5" fill="#5a0d38"/>
+          <ellipse cx="-12" cy="10" rx="8" ry="5" fill="#fff" opacity=".5"/>
+        </g></g>
+        <text id="bonkText" x="700" y="330" font-size="64" font-weight="900" fill="#ff3fa4" stroke="#fff" stroke-width="3" text-anchor="middle" opacity="0">BONK!</text>
+      </svg>
+    </div>
+    <div id="controls">
+      <button class="big" id="jump">🍄 JUMP</button>
+      <button class="big" id="bowl">🎳 BOWL</button>
+    </div>
+    <button class="big hidden" id="again">PLAY AGAIN 🔄</button>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var S = { screen: 'start', goal: 0, ducks: 0, phase: 'idle', muted: false, jumps: 0, bowls: 0, ruleShown: false, party: false };
+  window.gameState = function () { return JSON.parse(JSON.stringify(S)); };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var startScr = $('start'), playScr = $('play'), doorPanel = $('doorPanel');
+  var hero = $('hero'), pad = $('pad'), buddy = $('buddy'), buddyPos = $('buddyPos'), heroPos = $('heroPos'), ball = $('ball'), poof = $('poof');
+  var playMsg = $('playMsg'), startMsg = $('startMsg'), counter = $('counter');
+  var jumpBtn = $('jump'), bowlBtn = $('bowl'), againBtn = $('again'), controls = $('controls');
+
+  /* ---------- sound ---------- */
+  var AC = null;
+  function ac() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } } if (AC && AC.state === 'suspended') { AC.resume().catch(function(){}); } return AC; }
+  function tone(freq, t0, dur, type, vol, slideTo) {
+    var c = ac(); if (!c || S.muted) return;
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(freq, c.currentTime + t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, c.currentTime + t0 + dur);
+    g.gain.setValueAtTime(0.0001, c.currentTime + t0);
+    g.gain.exponentialRampToValueAtTime(vol || 0.2, c.currentTime + t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + t0 + dur);
+    o.connect(g); g.connect(c.destination); o.start(c.currentTime + t0); o.stop(c.currentTime + t0 + dur + 0.05);
+  }
+  function noise(t0, dur, vol) {
+    var c = ac(); if (!c || S.muted) return;
+    var n = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    var src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    src.buffer = buf; f.type = 'lowpass'; f.frequency.value = 500; g.gain.value = vol || 0.25;
+    src.connect(f); f.connect(g); g.connect(c.destination); src.start(c.currentTime + t0);
+  }
+  var snd = {
+    chime: function () { [523, 659, 784, 1047, 1319].forEach(function (f, i) { tone(f, i * 0.12, 0.5, 'triangle', 0.18); }); },
+    boing: function () { tone(180, 0, 0.45, 'sine', 0.3, 620); tone(620, 0.4, 0.15, 'sine', 0.15, 300); },
+    roll: function () { noise(0, 0.9, 0.3); tone(90, 0, 0.8, 'sawtooth', 0.05, 60); },
+    bonk: function () { tone(420, 0, 0.18, 'square', 0.18, 120); tone(900, 0.05, 0.12, 'triangle', 0.15, 500); },
+    quack: function () { tone(520, 0, 0.16, 'sawtooth', 0.12, 380); tone(520, 0.24, 0.16, 'sawtooth', 0.12, 380); },
+    pop: function () { tone(300, 0, 0.12, 'sine', 0.25, 900); },
+    pick: function () { tone(660, 0, 0.12, 'triangle', 0.2); tone(990, 0.1, 0.18, 'triangle', 0.2); },
+    dance: function () {
+      var m = [523, 659, 784, 659, 880, 784, 659, 523, 587, 698, 880, 1047];
+      m.forEach(function (f, i) { tone(f, i * 0.18, 0.22, 'triangle', 0.18); tone(f / 2, i * 0.18, 0.18, 'sine', 0.08); });
+    }
+  };
+
+  /* ---------- art ---------- */
+  function zombieSVG(kind) {
+    var shirt = ['#ff9f43', '#4dabf7', '#f783ac', '#ffd43b'][kind % 4];
+    return '<g class="waddle">' +
+      '<ellipse cx="0" cy="520" rx="60" ry="10" fill="rgba(0,0,0,.12)"/>' +
+      '<rect x="-34" y="470" width="26" height="50" rx="10" fill="#5b4b8a"/>' +
+      '<rect x="8" y="470" width="26" height="50" rx="10" fill="#5b4b8a"/>' +
+      '<rect x="-48" y="380" width="96" height="100" rx="26" fill="' + shirt + '" stroke="#333" stroke-width="4"/>' +
+      '<rect x="-92" y="392" width="50" height="22" rx="11" fill="#9be37d" stroke="#333" stroke-width="4"/>' +
+      '<rect x="42" y="392" width="50" height="22" rx="11" fill="#9be37d" stroke="#333" stroke-width="4"/>' +
+      '<circle cx="0" cy="340" r="52" fill="#9be37d" stroke="#333" stroke-width="4"/>' +
+      '<path d="M-40 310 Q-30 280 -10 300 Q0 276 18 298 Q34 282 42 312" fill="#6b4a2b" stroke="#333" stroke-width="3"/>' +
+      '<circle cx="-20" cy="338" r="17" fill="#fff" stroke="#333" stroke-width="3"/>' +
+      '<circle cx="20" cy="338" r="17" fill="#fff" stroke="#333" stroke-width="3"/>' +
+      '<circle cx="-16" cy="341" r="7" fill="#222"/><circle cx="24" cy="341" r="7" fill="#222"/>' +
+      '<path d="M-22 364 Q0 386 22 364 Q0 374 -22 364 Z" fill="#fff" stroke="#333" stroke-width="3"/>' +
+      '<circle cx="-34" cy="360" r="7" fill="#ff9fb5" opacity=".8"/><circle cx="34" cy="360" r="7" fill="#ff9fb5" opacity=".8"/>' +
+      '</g>';
+  }
+  function duckSVG() {
+    return '<g class="waddle">' +
+      '<ellipse cx="0" cy="520" rx="64" ry="10" fill="rgba(0,0,0,.12)"/>' +
+      '<ellipse cx="0" cy="470" rx="70" ry="46" fill="#ffd93d" stroke="#d9a800" stroke-width="4"/>' +
+      '<path d="M-60 460 Q-90 440 -70 425 Q-50 445 -40 450 Z" fill="#ffd93d" stroke="#d9a800" stroke-width="4"/>' +
+      '<ellipse cx="-8" cy="472" rx="30" ry="20" fill="#ffe98a"/>' +
+      '<circle cx="40" cy="405" r="42" fill="#ffd93d" stroke="#d9a800" stroke-width="4"/>' +
+      '<ellipse cx="86" cy="412" rx="24" ry="12" fill="#ff9f1c" stroke="#d97706" stroke-width="3"/>' +
+      '<circle cx="50" cy="396" r="7" fill="#222"/><circle cx="52" cy="394" r="2.5" fill="#fff"/>' +
+      '<circle cx="34" cy="414" r="6" fill="#ffb3c1" opacity=".8"/>' +
+      '<ellipse cx="-20" cy="516" rx="16" ry="6" fill="#ff9f1c"/><ellipse cx="22" cy="516" rx="16" ry="6" fill="#ff9f1c"/>' +
+      '</g>';
+  }
+  // rainbow half-duck: left half rainbow duck, right half dancing person, tiny suited pal waving in a hatch on the head
+  function halfDuckSVG(i) {
+    var cols = ['#ff4d4d', '#ff9f1c', '#ffe14d', '#4cd964', '#3a86ff', '#9b5de5'];
+    var bands = '';
+    for (var k = 0; k < 6; k++) bands += '<rect x="-80" y="' + (440 + k * 13) + '" width="80" height="13" fill="' + cols[k] + '"/>';
+    var id = 'clip' + i;
+    return '<g>' +
+      '<ellipse cx="0" cy="520" rx="76" ry="10" fill="rgba(0,0,0,.12)"/>' +
+      '<defs><clipPath id="' + id + '"><ellipse cx="0" cy="470" rx="76" ry="48"/></clipPath>' +
+      '<clipPath id="' + id + 'h"><circle cx="10" cy="318" r="24"/></clipPath></defs>' +
+      // body
+      '<g clip-path="url(#' + id + ')">' +
+        '<rect x="-90" y="410" width="90" height="120" fill="#ffd93d"/>' + bands +
+        '<rect x="0" y="410" width="90" height="120" fill="#7b5cff"/>' +
+        '<rect x="0" y="470" width="90" height="60" fill="#3b2a80"/>' +
+      '</g>' +
+      '<ellipse cx="0" cy="470" rx="76" ry="48" fill="none" stroke="#333" stroke-width="4"/>' +
+      '<line x1="0" y1="422" x2="0" y2="518" stroke="#333" stroke-width="3" stroke-dasharray="6 5"/>' +
+      // tail (duck side)
+      '<path d="M-66 455 Q-96 435 -76 420 Q-56 440 -46 446 Z" fill="#ff9f1c" stroke="#333" stroke-width="3"/>' +
+      // duck wing
+      '<ellipse cx="-36" cy="472" rx="26" ry="16" fill="#ffe98a" stroke="#d9a800" stroke-width="3"/>' +
+      // person arm waving on right
+      '<g class="wave"><rect x="62" y="420" width="20" height="58" rx="10" fill="#ffd8b0" stroke="#333" stroke-width="3" transform="rotate(-30 72 470)"/></g>' +
+      // legs: duck foot left, dancing shoe right
+      '<ellipse cx="-26" cy="516" rx="18" ry="6" fill="#ff9f1c" stroke="#333" stroke-width="2"/>' +
+      '<rect x="18" y="506" width="16" height="12" fill="#3b2a80"/>' +
+      '<ellipse cx="30" cy="517" rx="18" ry="6" fill="#111"/>' +
+      // head: half duck, half person
+      '<defs><clipPath id="' + id + 'c"><circle cx="20" cy="388" r="44"/></clipPath></defs>' +
+      '<g clip-path="url(#' + id + 'c)">' +
+        '<rect x="-30" y="340" width="50" height="100" fill="#ffd93d"/>' +
+        '<rect x="20" y="340" width="50" height="100" fill="#ffd8b0"/>' +
+        '<rect x="20" y="340" width="50" height="26" fill="#6b3f1d"/>' +
+      '</g>' +
+      '<circle cx="20" cy="388" r="44" fill="none" stroke="#333" stroke-width="4"/>' +
+      '<ellipse cx="-28" cy="396" rx="24" ry="12" fill="#ff9f1c" stroke="#d97706" stroke-width="3"/>' +
+      '<circle cx="0" cy="380" r="7" fill="#222"/><circle cx="2" cy="378" r="2.5" fill="#fff"/>' +
+      '<circle cx="40" cy="380" r="7" fill="#222"/><circle cx="42" cy="378" r="2.5" fill="#fff"/>' +
+      '<path d="M30 404 Q40 414 50 404" fill="none" stroke="#333" stroke-width="3" stroke-linecap="round"/>' +
+      // hatch on top of head with tiny suited pal waving
+      '<g clip-path="url(#' + id + 'h)">' +
+        '<rect x="-30" y="270" width="80" height="80" fill="#2b2140"/>' +
+        '<rect x="1" y="322" width="19" height="20" rx="4" fill="#2f3e6b" stroke="#111" stroke-width="1"/>' +
+        '<path d="M6.5 322 L10.5 330 L14.5 322 Z" fill="#fff"/>' +
+        '<rect x="9.6" y="326" width="2" height="11" fill="#e63946"/>' +
+        '<circle cx="10.5" cy="315" r="7" fill="#ffd8b0" stroke="#333" stroke-width="1.2"/>' +
+        '<path d="M4 312 Q10.5 306 17 312 L17 310 Q10.5 305 4 310 Z" fill="#5a3a1a"/>' +
+        '<circle cx="8.2" cy="315" r="1.3" fill="#222"/><circle cx="12.8" cy="315" r="1.3" fill="#222"/>' +
+        '<path d="M8.5 318.5 Q10.5 320.5 12.5 318.5" fill="none" stroke="#222" stroke-width="1"/>' +
+        '<g class="wave"><rect x="17" y="304" width="5" height="19" rx="2.5" fill="#ffd8b0" stroke="#333" stroke-width="1"/>' +
+        '<circle cx="19.5" cy="304" r="3.4" fill="#ffd8b0" stroke="#333" stroke-width="1"/></g>' +
+      '</g>' +
+      '<circle cx="10" cy="318" r="24" fill="none" stroke="#ffd93d" stroke-width="4"/>' +
+      '<ellipse cx="-12" cy="290" rx="20" ry="6" fill="#ffe98a" stroke="#d9a800" stroke-width="3" transform="rotate(-50 -12 290)"/>' +
+      '</g>';
+  }
+
+  /* ---------- helpers ---------- */
+  var timers = [];
+  function later(fn, ms) { var t = setTimeout(fn, ms); timers.push(t); return t; }
+  function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+  function show(scr) { startScr.classList.toggle('on', scr === 'start'); playScr.classList.toggle('on', scr === 'play'); S.screen = scr; }
+
+  /* ---------- start screen ---------- */
+  var nums = Array.prototype.slice.call(document.querySelectorAll('.num'));
+  function pick(n) {
+    if (S.screen !== 'start') return;
+    S.goal = n; S.ruleShown = true;
+    nums.forEach(function (b) { b.classList.toggle('sel', +b.dataset.n === n); b.classList.remove('hint'); });
+    $('ruleLabel').classList.add('show');
+    startMsg.textContent = 'Bonk ' + n + ' buddies! 🎳';
+    $('goal').textContent = n;
+    snd.pick();
+  }
+  nums.forEach(function (b) { b.addEventListener('click', function () { pick(+b.dataset.n); }); });
+
+  var walking = false;
+  function walkThrough() {
+    if (S.screen !== 'start' || walking) return;
+    if (!S.goal) {
+      startMsg.textContent = 'Tap 2, 3, or 4! 👆';
+      nums.forEach(function (b) { b.classList.remove('hint'); void b.offsetWidth; b.classList.add('hint'); });
+      tone(330, 0, 0.15, 'sine', 0.15);
+      return;
+    }
+    walking = true; ac();
+    doorPanel.classList.add('open');
+    snd.chime();
+    sparkles();
+    startMsg.textContent = 'The door opens! ✨';
+    later(function () {
+      walking = false;
+      startPlay();
+    }, 1500);
+  }
+  $('walk').addEventListener('click', walkThrough);
+
+  function sparkles() {
+    var wrap = $('doorWrap'), list = ['✨', '🌈', '⭐', '💖', '🍄', '✨'];
+    list.forEach(function (e, i) {
+      var s = document.createElement('span'); s.className = 'spark'; s.textContent = e;
+      s.style.left = '50%'; s.style.top = '55%';
+      var a = (i / list.length) * Math.PI * 2;
+      s.style.setProperty('--dx', Math.cos(a) * 160 + 'px'); s.style.setProperty('--dy', Math.sin(a) * 140 - 40 + 'px');
+      wrap.appendChild(s); void s.offsetWidth; s.classList.add('go');
+      setTimeout(function () { s.remove(); }, 1500);
+    });
+  }
+
+  /* ---------- play ---------- */
+  var BUDDY_X = 720;
+  function startPlay() {
+    clearTimers();
+    S.ducks = 0; S.jumps = 0; S.bowls = 0; S.party = false; S.phase = 'intro';
+    $('count').textContent = '0'; $('goal').textContent = S.goal;
+    counter.classList.add('show');
+    show('play');
+    controls.classList.remove('hidden'); againBtn.classList.add('hidden');
+    clearParty();
+    heroPos.setAttribute('transform', 'translate(190,300)');
+    buddy.innerHTML = ''; buddyPos.setAttribute('transform', 'translate(1100,0)'); buddyPos.removeAttribute('class');
+    ball.setAttribute('opacity', '0');
+    playMsg.textContent = 'Pop! A mushroom! 🍄';
+    snd.pop();
+    later(function () { spawnBuddy(); }, 1200);
+  }
+
+  function spawnBuddy() {
+    if (S.screen !== 'play' || S.party) return;
+    S.phase = 'buddy-in';
+    buddy.innerHTML = zombieSVG(S.ducks);
+    buddyPos.removeAttribute('class');
+    buddyPos.setAttribute('transform', 'translate(1100,0)');
+    var x = 1100, step = function () {
+      x -= 14;
+      if (x <= BUDDY_X) { buddyPos.setAttribute('transform', 'translate(' + BUDDY_X + ',0)'); S.phase = 'ready'; playMsg.textContent = 'Tap BOWL! A buddy! 🎳'; return; }
+      buddyPos.setAttribute('transform', 'translate(' + x + ',0)');
+      later(step, 30);
+    };
+    later(step, 30);
+  }
+
+  function doJump() {
+    if (S.screen !== 'play' || S.party) return;
+    S.jumps++;
+    hero.classList.remove('jump'); pad.classList.remove('squish'); void hero.getBoundingClientRect();
+    hero.classList.add('jump'); pad.classList.add('squish');
+    snd.boing();
+    if (S.phase === 'ready' || S.phase === 'buddy-in') playMsg.textContent = 'Boing! Big jump! 🍄';
+    later(function () { hero.classList.remove('jump'); pad.classList.remove('squish'); }, 1050);
+  }
+
+  function doBowl() {
+    if (S.screen !== 'play' || S.party) return;
+    if (S.phase !== 'ready') {
+      if (S.phase === 'buddy-in' || S.phase === 'intro') playMsg.textContent = 'Wait! A buddy comes! 👀';
+      return;
+    }
+    S.phase = 'bowling'; S.bowls++;
+    playMsg.textContent = 'Roll, ball, roll! 🎳';
+    ball.style.setProperty('--rollx', (BUDDY_X - 60 - 300) + 'px');
+    ball.setAttribute('opacity', '1');
+    ball.classList.remove('roll'); void ball.getBoundingClientRect(); ball.classList.add('roll');
+    snd.roll();
+    later(bonk, 900);
+  }
+
+  function bonk() {
+    S.phase = 'bonk';
+    snd.bonk();
+    var bt = $('bonkText'); bt.setAttribute('opacity', '1');
+    later(function () { bt.setAttribute('opacity', '0'); }, 700);
+    buddy.firstChild && buddy.firstChild.classList.add('bonk');
+    ball.setAttribute('opacity', '0'); ball.classList.remove('roll');
+    later(function () {
+      poof.innerHTML = '<text class="poof" x="' + BUDDY_X + '" y="420" font-size="110" text-anchor="middle">💥</text>';
+      later(function () { poof.innerHTML = ''; }, 650);
+      buddy.innerHTML = duckSVG();
+      snd.quack();
+      S.ducks++; $('count').textContent = S.ducks;
+      playMsg.textContent = 'Quack! Quack! A duck! 🦆';
+      S.phase = 'duck-off';
+      later(function () {
+        buddy.setAttribute('class', 'duckOff');
+        later(function () {
+          buddy.removeAttribute('class'); buddy.innerHTML = '';
+          if (S.ducks >= S.goal) party(); else spawnBuddy();
+        }, 1650);
+      }, 700);
+    }, 350);
+  }
+
+  jumpBtn.addEventListener('click', doJump);
+  bowlBtn.addEventListener('click', doBowl);
+
+  /* ---------- party ---------- */
+  function clearParty() {
+    var old = document.querySelectorAll('.partybit'); Array.prototype.forEach.call(old, function (e) { e.remove(); });
+    var scene = $('scene'); scene.setAttribute('viewBox', '0 0 1000 560');
+  }
+  function party() {
+    S.party = true; S.phase = 'party';
+    controls.classList.add('hidden'); againBtn.classList.remove('hidden');
+    heroPos.setAttribute('transform', 'translate(40,300)');
+    var scene = $('scene'), n = S.goal;
+    var cols = ['#ff4d4d', '#ff9f1c', '#ffe14d', '#4cd964', '#3a86ff', '#9b5de5', '#ff6fb5'];
+    for (var c = 0; c < 36; c++) {
+      var r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      r.setAttribute('class', 'confetti partybit');
+      r.setAttribute('x', Math.random() * 1000); r.setAttribute('y', -30 - Math.random() * 300);
+      r.setAttribute('width', 16); r.setAttribute('height', 26); r.setAttribute('rx', 4);
+      r.setAttribute('fill', cols[c % cols.length]);
+      r.style.animationDuration = (2.2 + Math.random() * 2) + 's'; r.style.animationDelay = (-Math.random() * 3) + 's';
+      scene.appendChild(r);
+    }
+    var spacing = Math.min(230, 860 / n), total = spacing * (n - 1), x0 = 520 - total / 2;
+    for (var i = 0; i < n; i++) {
+      var g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('class', 'partybit');
+      g.setAttribute('transform', 'translate(' + (x0 + i * spacing) + ',0) scale(1.05)');
+      var inner = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      inner.setAttribute('class', 'dance dance' + ((i % 4) + 1));
+      inner.innerHTML = halfDuckSVG(i);
+      g.appendChild(inner);
+      scene.appendChild(g);
+    }
+    // hero dances too
+    hero.classList.add('dance');
+    playMsg.textContent = 'Rainbow duck dance! 🌈🦆';
+    snd.dance();
+    later(function () { if (S.party) { playMsg.textContent = 'Tiny pal in a suit waves! 👋'; snd.dance(); } }, 2600);
+    later(function () { if (S.party) playMsg.textContent = 'Rainbow duck dance! 🌈🦆'; }, 6000);
+  }
+
+  function playAgain() {
+    if (S.screen !== 'play') return;
+    clearTimers();
+    S.party = false; S.goal = 0; S.ruleShown = false; S.ducks = 0; S.phase = 'idle';
+    hero.classList.remove('dance');
+    clearParty();
+    counter.classList.remove('show');
+    nums.forEach(function (b) { b.classList.remove('sel'); });
+    $('ruleLabel').classList.remove('show');
+    startMsg.textContent = 'A big magic door! 🚪';
+    doorPanel.classList.remove('open');
+    show('start');
+  }
+  againBtn.addEventListener('click', playAgain);
+
+  /* ---------- mute ---------- */
+  $('mute').addEventListener('click', function () { S.muted = !S.muted; this.textContent = S.muted ? '🔇' : '🔊'; ac(); });
+
+  /* ---------- keyboard ---------- */
+  document.addEventListener('keydown', function (e) {
+    if (e.repeat) return;
+    var k = e.key;
+    if (S.screen === 'start') {
+      if (k === '2' || k === '3' || k === '4') { pick(+k); e.preventDefault(); }
+      else if (k === ' ' || k === 'Spacebar' || k === 'Enter') { walkThrough(); e.preventDefault(); }
+    } else {
+      if (k === ' ' || k === 'Spacebar' || k === 'ArrowUp') { doJump(); e.preventDefault(); }
+      else if (k === 'Enter' || k === 'b' || k === 'B') { if (S.party) playAgain(); else doBowl(); e.preventDefault(); }
+    }
+  });
+  // unlock audio on first touch
+  document.addEventListener('pointerdown', function () { ac(); }, { once: true });
+})();
+</script>
+</body>
+</html>
